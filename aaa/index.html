@@ -1,0 +1,440 @@
+<!-- File: index.html -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アイドル顔名前トレーニング</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: #f6f3fa;
+    color: #333;
+  }
+  header {
+    background: #7b4fc9;
+    color: #fff;
+    padding: 12px 16px;
+    text-align: center;
+    font-size: 1.1rem;
+    font-weight: bold;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.08);
+  }
+  h2 { margin: 0 0 12px; font-size: 1.05rem; }
+  label { display: block; margin: 6px 0; }
+  button {
+    font-size: 1rem;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 16px;
+    cursor: pointer;
+    background: #7b4fc9;
+    color: #fff;
+  }
+  button.sub { background: #e5def2; color: #4a2f86; }
+  button:disabled { opacity: .6; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .photo {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 60vh;
+    background: #222;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .photo img { width: 100%; height: 100%; object-fit: contain; }
+  .placeholder {
+    color: #fff;
+    text-align: center;
+    padding: 16px;
+    font-size: .85rem;
+    word-break: break-all;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .choices button { background: #fff; color: #333; border: 2px solid #cfc3e8; }
+  .choices button.correct { background: #c9f1d2; border-color: #2e9e4f; }
+  .choices button.wrong { background: #ffd3d3; border-color: #d33; }
+  .result { margin: 12px 0; font-weight: bold; min-height: 1.5em; }
+  .info { font-size: .9rem; color: #555; margin-bottom: 12px; }
+  .dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+    border: 1px solid #aaa;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th, td { padding: 6px 4px; border-bottom: 1px solid #eee; text-align: left; }
+  .hidden { display: none; }
+  .bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; }
+  .bar > div { height: 100%; background: #7b4fc9; }
+</style>
+</head>
+<body>
+<header>アイドル顔名前トレーニング</header>
+<main>
+
+  <!-- 設定画面 -->
+  <section id="menu" class="card">
+    <h2>出題範囲</h2>
+    <div id="groupChecks"></div>
+
+    <h2 style="margin-top:16px">出題モード</h2>
+    <label><input type="radio" name="mode" value="weak" checked> 苦手優先（間違えたものが出やすい）</label>
+    <label><input type="radio" name="mode" value="random"> ランダム</label>
+    <label><input type="radio" name="mode" value="weakonly"> 苦手のみ（正答率が低いものだけ）</label>
+
+    <h2 style="margin-top:16px">選択肢</h2>
+    <label><input type="radio" name="scope" value="range" checked> 出題範囲の中から選ぶ</label>
+    <label><input type="radio" name="scope" value="all"> 全グループから選ぶ（難しい）</label>
+    <label><input type="checkbox" id="showGroup" checked> 選択肢にグループ名を表示する</label>
+
+    <div class="row" style="margin-top:16px">
+      <button id="startBtn">スタート</button>
+      <button class="sub" id="statsBtn">成績を見る</button>
+    </div>
+  </section>
+
+  <!-- クイズ画面 -->
+  <section id="quiz" class="card hidden">
+    <div class="info" id="progress"></div>
+    <div class="photo" id="photo"></div>
+    <div class="choices" id="choices"></div>
+    <div class="result" id="result"></div>
+    <div class="row">
+      <button id="nextBtn" class="hidden">次へ</button>
+      <button class="sub" id="backBtn">メニューへ</button>
+    </div>
+  </section>
+
+  <!-- 成績画面 -->
+  <section id="stats" class="card hidden">
+    <h2>成績（苦手な順）</h2>
+    <div id="statsTable"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="sub" id="statsBack">戻る</button>
+      <button class="sub" id="resetBtn">成績をリセット</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+// ===== メンバーデータ（2026年12月時点） =====
+const GROUPS = {
+  ilife: { name: "iLiFE!", dir: "ilife" },
+  cutiestreet: { name: "CUTIE STREET", dir: "cutiestreet" },
+  fruitszipper: { name: "FRUITS ZIPPER", dir: "fruitszipper" }
+};
+
+const MEMBERS = [
+  // iLiFE!
+  { id: "kokohana_riri", g: "ilife", name: "心花 りり", yomi: "ここはな りり", color: "赤", hex: "#e53935" },
+  { id: "sorauta_karen", g: "ilife", name: "空詩 かれん", yomi: "そらうた かれん", color: "青", hex: "#1e66d0" },
+  { id: "sumine_miki", g: "ilife", name: "純嶺 みき", yomi: "すみね みき", color: "紫", hex: "#8e44ad" },
+  { id: "fukumaru_usa", g: "ilife", name: "福丸 うさ", yomi: "ふくまる うさ", color: "黄", hex: "#f5c400" },
+  { id: "koguma_mamu", g: "ilife", name: "小熊 まむ", yomi: "こぐま まむ", color: "オレンジ", hex: "#fb8c00" },
+  { id: "aisu", g: "ilife", name: "あいす", yomi: "あいす", color: "白", hex: "#f2f2f2" },
+  { id: "mamori_myu", g: "ilife", name: "真守 みゅう", yomi: "まもり みゅう", color: "ピンク", hex: "#f06292" },
+  { id: "wakaba_noa", g: "ilife", name: "若葉 のあ", yomi: "わかば のあ", color: "緑", hex: "#2e9e4f" },
+  { id: "nijiha_mini", g: "ilife", name: "虹羽 みに", yomi: "にじは みに", color: "水色", hex: "#4fc3f7" },
+  // CUTIE STREET
+  { id: "furusawa_risa", g: "cutiestreet", name: "古澤 里紗", yomi: "ふるさわ りさ", color: "黄色", hex: "#f5c400" },
+  { id: "sano_aika", g: "cutiestreet", name: "佐野 愛花", yomi: "さの あいか", color: "赤", hex: "#e53935" },
+  { id: "itakura_kana", g: "cutiestreet", name: "板倉 可奈", yomi: "いたくら かな", color: "ミントグリーン", hex: "#7fdcb4" },
+  { id: "kawamoto_emiru", g: "cutiestreet", name: "川本 笑瑠", yomi: "かわもと えみる", color: "オレンジ", hex: "#fb8c00" },
+  { id: "masuda_ayano", g: "cutiestreet", name: "増田 彩乃", yomi: "ますだ あやの", color: "青", hex: "#1e66d0" },
+  { id: "manabe_nagisa", g: "cutiestreet", name: "真鍋 凪咲", yomi: "まなべ なぎさ", color: "紫", hex: "#8e44ad" },
+  { id: "umeda_miyu", g: "cutiestreet", name: "梅田 みゆ", yomi: "うめだ みゆ", color: "水色", hex: "#4fc3f7" },
+  { id: "sakuraba_haruka", g: "cutiestreet", name: "桜庭 遥花", yomi: "さくらば はるか", color: "ピンク", hex: "#f06292" },
+  // FRUITS ZIPPER
+  { id: "nakagawa_runa", g: "fruitszipper", name: "仲川 瑠夏", yomi: "なかがわ るな", color: "紫", hex: "#8e44ad" },
+  { id: "chinzei_suzuka", g: "fruitszipper", name: "鎮西 寿々歌", yomi: "ちんぜい すずか", color: "オレンジ", hex: "#fb8c00" },
+  { id: "manaka_mana", g: "fruitszipper", name: "真中 まな", yomi: "まなか まな", color: "空色（水色）", hex: "#4fc3f7" },
+  { id: "tsukiashi_amane", g: "fruitszipper", name: "月足 天音", yomi: "つきあし あまね", color: "赤", hex: "#e53935" },
+  { id: "sakurai_yui", g: "fruitszipper", name: "櫻井 優衣", yomi: "さくらい ゆい", color: "ミントグリーン", hex: "#7fdcb4" },
+  { id: "matsumoto_karen", g: "fruitszipper", name: "松本 かれん", yomi: "まつもと かれん", color: "ベビーピンク", hex: "#f8bbd0" },
+  { id: "hayase_noel", g: "fruitszipper", name: "早瀬 ノエル", yomi: "はやせ のえる", color: "黄色", hex: "#f5c400" }
+];
+
+const MAX_IMAGES = 5;
+const STORE_KEY = "idolQuizStats_v1";
+const byId = Object.fromEntries(MEMBERS.map(m => [m.id, m]));
+
+// ===== 画像の存在チェック =====
+function imagePath(m, n) {
+  return `images/${GROUPS[m.g].dir}/${m.id}_${n}.jpg`;
+}
+function checkImage(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = src;
+  });
+}
+async function loadImages() {
+  await Promise.all(MEMBERS.map(async m => {
+    m.images = [];
+    const results = await Promise.all(
+      Array.from({ length: MAX_IMAGES }, (_, i) => {
+        const p = imagePath(m, i + 1);
+        return checkImage(p).then(ok => ok ? p : null);
+      })
+    );
+    m.images = results.filter(Boolean);
+  }));
+}
+
+// ===== 成績の保存 =====
+let stats = {};
+function loadStats() {
+  try { stats = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; }
+  catch (e) { stats = {}; }
+  MEMBERS.forEach(m => {
+    if (!stats[m.id]) stats[m.id] = { seen: 0, correct: 0, weight: 1, conf: {} };
+  });
+}
+function saveStats() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(stats));
+}
+
+// ===== 画面切り替え =====
+const $ = id => document.getElementById(id);
+function show(name) {
+  ["menu", "quiz", "stats"].forEach(s => $(s).classList.toggle("hidden", s !== name));
+}
+
+// ===== 設定UI =====
+function buildMenu() {
+  $("groupChecks").innerHTML = Object.entries(GROUPS).map(([k, g]) =>
+    `<label><input type="checkbox" class="gcheck" value="${k}" checked> ${g.name}</label>`
+  ).join("");
+}
+function selectedGroups() {
+  return [...document.querySelectorAll(".gcheck:checked")].map(e => e.value);
+}
+function radio(name) {
+  return document.querySelector(`input[name="${name}"]:checked`).value;
+}
+
+// ===== 出題ロジック =====
+let current = null;
+let answered = false;
+let session = { total: 0, correct: 0 };
+let config = {};
+
+function accuracy(id) {
+  const s = stats[id];
+  return s.seen === 0 ? null : s.correct / s.seen;
+}
+
+function pickTarget() {
+  let pool = MEMBERS.filter(m => config.groups.includes(m.g));
+  if (config.mode === "weakonly") {
+    const weak = pool.filter(m => {
+      const a = accuracy(m.id);
+      return a === null || a < 0.8;
+    });
+    if (weak.length) pool = weak;
+  }
+  // 直前と同じ人は避ける
+  if (current && pool.length > 1) pool = pool.filter(m => m.id !== current.id);
+
+  if (config.mode === "random") {
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  // 重み付き抽選
+  const total = pool.reduce((sum, m) => sum + stats[m.id].weight, 0);
+  let r = Math.random() * total;
+  for (const m of pool) {
+    r -= stats[m.id].weight;
+    if (r <= 0) return m;
+  }
+  return pool[pool.length - 1];
+}
+
+function buildChoices(target) {
+  let candidates = MEMBERS.filter(m => m.id !== target.id);
+  if (config.scope === "range") {
+    candidates = candidates.filter(m => config.groups.includes(m.g));
+  }
+  const picked = [];
+  // 1. 過去に取り違えた相手を優先（多い順）
+  const conf = stats[target.id].conf;
+  const confList = Object.entries(conf)
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => byId[id])
+    .filter(m => m && candidates.includes(m));
+  for (const m of confList) {
+    if (picked.length >= 2) break;
+    picked.push(m);
+  }
+  // 2. 残りは同グループ → その他の順でランダム
+  const rest = candidates.filter(m => !picked.includes(m));
+  const same = rest.filter(m => m.g === target.g).sort(() => Math.random() - 0.5);
+  const other = rest.filter(m => m.g !== target.g).sort(() => Math.random() - 0.5);
+  for (const m of [...same, ...other]) {
+    if (picked.length >= 3) break;
+    picked.push(m);
+  }
+  return [target, ...picked].sort(() => Math.random() - 0.5);
+}
+
+function renderPhoto(m) {
+  const box = $("photo");
+  if (m.images.length) {
+    const src = m.images[Math.floor(Math.random() * m.images.length)];
+    box.innerHTML = `<img src="${src}" alt="このアイドルは誰？">`;
+  } else {
+    box.innerHTML = `<div class="placeholder" style="background:${m.hex};color:#222">
+      <div style="font-size:1.1rem;font-weight:bold;margin-bottom:8px">画像未設置</div>
+      <div>${imagePath(m, 1)}</div>
+    </div>`;
+  }
+}
+
+function nextQuestion() {
+  answered = false;
+  const target = pickTarget();
+  current = target;
+  renderPhoto(target);
+
+  const choices = buildChoices(target);
+  $("choices").innerHTML = "";
+  choices.forEach(m => {
+    const b = document.createElement("button");
+    b.textContent = m.name + (config.showGroup ? `（${GROUPS[m.g].name}）` : "");
+    b.dataset.id = m.id;
+    b.onclick = () => answer(m.id);
+    $("choices").appendChild(b);
+  });
+  $("result").textContent = "";
+  $("nextBtn").classList.add("hidden");
+  $("progress").textContent = `今回：${session.correct} / ${session.total} 正解`;
+}
+
+function answer(id) {
+  if (answered) return;
+  answered = true;
+  const s = stats[current.id];
+  s.seen++;
+  session.total++;
+  const ok = id === current.id;
+
+  if (ok) {
+    s.correct++;
+    s.weight = Math.max(0.3, s.weight * 0.6);
+    session.correct++;
+  } else {
+    s.weight = Math.min(10, s.weight + 2);
+    s.conf[id] = (s.conf[id] || 0) + 1;
+  }
+  saveStats();
+
+  document.querySelectorAll("#choices button").forEach(b => {
+    b.disabled = true;
+    if (b.dataset.id === current.id) b.classList.add("correct");
+    else if (b.dataset.id === id) b.classList.add("wrong");
+  });
+
+  const m = current;
+  $("result").innerHTML =
+    (ok ? "⭕ 正解！" : "❌ 不正解") +
+    `<br>${m.name}（${m.yomi}）／${GROUPS[m.g].name}／` +
+    `<span class="dot" style="background:${m.hex}"></span>${m.color}`;
+  $("progress").textContent = `今回：${session.correct} / ${session.total} 正解`;
+  $("nextBtn").classList.remove("hidden");
+}
+
+// ===== 成績画面 =====
+function renderStats() {
+  const rows = MEMBERS.map(m => {
+    const s = stats[m.id];
+    const acc = accuracy(m.id);
+    const confTop = Object.entries(s.conf)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([id, n]) => `${byId[id].name}(${n})`)
+      .join("、");
+    return { m, s, acc, confTop };
+  }).sort((a, b) => {
+    // 未回答は後ろ、正答率の低い順
+    const aa = a.acc === null ? 2 : a.acc;
+    const bb = b.acc === null ? 2 : b.acc;
+    return aa - bb;
+  });
+
+  $("statsTable").innerHTML = `<table>
+    <tr><th>名前</th><th>正答率</th><th>よく間違える相手</th></tr>
+    ${rows.map(r => `<tr>
+      <td><span class="dot" style="background:${r.m.hex}"></span>${r.m.name}<br>
+          <small>${GROUPS[r.m.g].name}</small></td>
+      <td>${r.acc === null ? "未挑戦" : Math.round(r.acc * 100) + "%（" + r.s.correct + "/" + r.s.seen + "）"}
+        <div class="bar"><div style="width:${r.acc === null ? 0 : r.acc * 100}%"></div></div></td>
+      <td>${r.confTop || "-"}</td>
+    </tr>`).join("")}
+  </table>`;
+}
+
+// ===== イベント =====
+$("startBtn").onclick = () => {
+  const groups = selectedGroups();
+  if (!groups.length) { alert("グループを1つ以上選んでください"); return; }
+  config = {
+    groups,
+    mode: radio("mode"),
+    scope: radio("scope"),
+    showGroup: $("showGroup").checked
+  };
+  session = { total: 0, correct: 0 };
+  current = null;
+  show("quiz");
+  nextQuestion();
+};
+$("nextBtn").onclick = nextQuestion;
+$("backBtn").onclick = () => show("menu");
+$("statsBtn").onclick = () => { renderStats(); show("stats"); };
+$("statsBack").onclick = () => show("menu");
+$("resetBtn").onclick = () => {
+  if (confirm("成績をすべてリセットしますか？")) {
+    localStorage.removeItem(STORE_KEY);
+    loadStats();
+    renderStats();
+  }
+};
+
+// ===== 起動 =====
+(async function init() {
+  loadStats();
+  buildMenu();
+  $("startBtn").disabled = true;
+  $("startBtn").textContent = "画像を確認中...";
+  await loadImages();
+  $("startBtn").disabled = false;
+  $("startBtn").textContent = "スタート";
+})();
+</script>
+</body>
+</html>
